@@ -32,9 +32,18 @@ async function getNBPRate(currency: string): Promise<number | null> {
 }
 
 async function showConfirmation(ctx: BotContext, editMessage = false) {
-  const s = ctx.session.expense!;
-  const amountPln = s.currency === 'PLN' ? s.amount! : s.amount! * (s.rate ?? 1);
-  const text = buildConfirmText(s.amount!, s.currency!, amountPln, s.jarName!, s.description, s.rate);
+  const s = ctx.session.expense;
+  // Session is in memory only: it is lost on every redeploy, and the /log flow can
+  // reach this point before an amount was entered. Don't crash on an incomplete draft.
+  if (!s || s.amount == null || !s.currency) {
+    ctx.session.expense = undefined;
+    const msg = 'Session expired or amount missing — please send the expense again (e.g. "50 eating out").';
+    if (editMessage) await ctx.editMessageText(msg);
+    else await ctx.reply(msg);
+    return;
+  }
+  const amountPln = s.currency === 'PLN' ? s.amount : s.amount * (s.rate ?? 1);
+  const text = buildConfirmText(s.amount, s.currency, amountPln, s.jarName ?? 'No jar', s.description, s.rate);
   const keyboard = { inline_keyboard: [[
     { text: 'Save ✓', callback_data: 'save' },
     { text: 'Change jar', callback_data: 'change_jar' },
